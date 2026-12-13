@@ -17,3 +17,19 @@ Slack app scopes needed: `channels:read`, `groups:read`, `channels:history`, `gr
 
 Deploys automatically to Vercel project usf-slack-mcp on push to main.
 Endpoint: `https://usf-slack-mcp.vercel.app/api/mcp?key=...`
+
+## Telegram bot
+
+Same Vercel project, three jobs:
+
+1. **Reports to Telegram** (MCP tools, used only after the report is approved): `telegram_send_message`, `telegram_send_slack_file` (e.g. the Hub report PDF from Slack), `telegram_send_report_pdf` (builds a phone-sized PDF in the USofa Hub style, `dry_run` to preview), `telegram_status`.
+2. **#00-general → Telegram**: `/api/slack-events` receives Slack Events (`message.channels`) and forwards new messages of the channels in `config/telegram.json` → `forward`. Each message is read back from Slack before forwarding. Request URL comes from the bot: send `/slack` in the group.
+3. **Q&A in the group**: `/khach`, `/khach qua`, `/report` work without AI. `/hoi <question>`, a mention or a reply to the bot asks Claude with read-only tools over usf-hub (needs `ANTHROPIC_API_KEY`).
+
+Setup:
+- `TELEGRAM_BOT_TOKEN` env var (token from @BotFather; any env var name works). Redeploy.
+- Open `https://<project>.vercel.app/api/telegram` once: it connects the bot (sets the webhook).
+- Add the bot to the group, send `/id`, put the id in `config/telegram.json` → `chats` (or `TELEGRAM_CHAT_ID`). The bot ignores every chat not listed.
+- Optional: `ANTHROPIC_API_KEY` for free questions, `ANTHROPIC_MODEL` (default `claude-opus-5-5`; `claude-haiku-5-5` costs much less).
+
+Fonts: DejaVu Sans (license in `assets/fonts`).

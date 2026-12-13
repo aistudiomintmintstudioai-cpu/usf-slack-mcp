@@ -5,6 +5,8 @@
   "buildCommand": "echo no build step",
   "outputDirectory": "public",
   "functions": {
-    "api/mcp.js": { "maxDuration": 300, "memory": 1024 }
+    "api/mcp.js": { "maxDuration": 300, "memory": 1024, "includeFiles": "{assets,config}/**" },
+    "api/telegram.js": { "maxDuration": 300, "memory": 1024, "includeFiles": "{assets,config}/**" },
+    "api/slack-events.js": { "maxDuration": 120, "memory": 1024, "includeFiles": "config/**" }
   }
 }
