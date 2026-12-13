@@ -5,6 +5,19 @@
   "buildCommand": "echo no build step",
   "outputDirectory": "public",
   "functions": {
-    "api/mcp.js": { "maxDuration": 300, "memory": 1024 }
+    "api/mcp.js": { "maxDuration": 300, "memory": 1024 },
+    "api/telegram.js": { "maxDuration": 300, "memory": 1024 },
+    "api/telegram-report.js": {
+      "maxDuration": 300,
+      "memory": 1024,
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "telegram-marketing-report": {
+      "schedule": "0 8 * * *",
+      "timezone": "Asia/Ho_Chi_Minh",
+      "function": "api/telegram-report"
+    }
   }
 }

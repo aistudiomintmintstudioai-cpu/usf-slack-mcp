@@ -4,12 +4,17 @@
   "private": true,
   "type": "module",
   "description": "MCP connector for the USF Slack workspaces (read channels, search, post, download files)",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "test": "node test/run.js"
+    "test": "node test/run.js && node test/telegram.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@vercel/functions": "^4.0.0",
+    "@vercel/schedules": "^0.0.4",
     "sharp": "^0.35.6",
     "zod": "^4.0.0"
   }
