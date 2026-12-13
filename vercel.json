@@ -5,8 +5,37 @@
   "buildCommand": "echo no build step",
   "outputDirectory": "public",
   "functions": {
-    "api/mcp.js": { "maxDuration": 300, "memory": 1024, "includeFiles": "{assets,config}/**" },
-    "api/telegram.js": { "maxDuration": 300, "memory": 1024, "includeFiles": "{assets,config}/**" },
-    "api/slack-events.js": { "maxDuration": 120, "memory": 1024, "includeFiles": "config/**" }
+    "api/mcp.js": {
+      "maxDuration": 300,
+      "memory": 1024,
+      "includeFiles": "{assets,config}/**"
+    },
+    "api/telegram.js": {
+      "maxDuration": 300,
+      "memory": 1024,
+      "includeFiles": "{assets,config}/**"
+    },
+    "api/slack-events.js": {
+      "maxDuration": 120,
+      "memory": 1024,
+      "includeFiles": "config/**"
+    },
+    "api/telegram-report.js": {
+      "maxDuration": 300,
+      "memory": 1024,
+      "includeFiles": "config/**",
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    }
+  },
+  "schedules": {
+    "telegram-marketing-report": {
+      "schedule": "0 8 * * *",
+      "timezone": "Asia/Ho_Chi_Minh",
+      "function": "api/telegram-report"
+    }
   }
 }

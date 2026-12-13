@@ -10,6 +10,7 @@ import {
   slackEventsKey,
   telegramConfig,
   isAllowedChat,
+  isMarketingChat,
   getMe,
   sendText,
   sendDocument,
@@ -19,6 +20,8 @@ import {
 } from "../lib/telegram.js";
 import { guestSummary, formatGuestSummary, latestReportFile, downloadSlackFile } from "../lib/hub.js";
 import { assistantEnabled, answerQuestion } from "../lib/assistant.js";
+import { answer as answerAll } from "../lib/assistant-all.js";
+import { sendReport as sendMarketingReport } from "../lib/marketing.js";
 
 const HELP = `Bot USofa Hub
 /khach – khách tới Hub hôm nay (/khach qua: hôm qua)
@@ -26,6 +29,12 @@ const HELP = `Bot USofa Hub
 /hoi <câu hỏi> – hỏi số liệu Hub, ví dụ: /hoi hôm nay bao nhiêu khách
 /id – mã của nhóm này
 Trong tin nhắn riêng với bot thì cứ hỏi thẳng, không cần /hoi.`;
+
+const MARKETING_HELP = `
+/marketing – Marketing report mới nhất (tóm tắt chữ lớn và PDF)
+Report Marketing tự gửi lúc 8:00 mỗi sáng. Hỏi thẳng trong tin nhắn riêng thì bot xem Slack của cả 7 workspace.`;
+
+const helpFor = (chatId) => (isMarketingChat(chatId) ? HELP + MARKETING_HELP : HELP);
 
 function html(status, body) {
   return new Response(
@@ -53,6 +62,7 @@ export async function GET(request) {
       `<h2>Bot @${esc(me.username)} đã kết nối ✅</h2>
 <p>Telegram gửi tin tới: ${esc(hook.url)}</p>
 <p>Nhóm đã bật: ${cfg.chats.length ? esc(cfg.chats.join(", ")) : "chưa có"}</p>
+<p>Nhận Marketing report 8:00: ${cfg.marketingChats.length ? esc(cfg.marketingChats.join(", ")) : "chưa có (TELEGRAM_MARKETING_CHAT_ID)"}</p>
 <p>Hỏi đáp bằng AI: ${assistantEnabled() ? "đang bật" : "chưa bật (cần ANTHROPIC_API_KEY)"}</p>
 <p>Bước tiếp theo: thêm @${esc(me.username)} vào nhóm Telegram, gõ <b>/id</b> trong nhóm, rồi gửi mã nhóm cho Claude.</p>`
     );
@@ -127,7 +137,7 @@ async function handleAllowed({ msg, text, chatId, isPrivate, me, command }) {
     switch (command.cmd) {
       case "start":
       case "help":
-        return reply(HELP);
+        return reply(helpFor(chatId));
       case "id":
         return reply(`Mã của cuộc trò chuyện này: ${chatId} (đã bật).`);
       case "khach":
@@ -150,12 +160,18 @@ async function handleAllowed({ msg, text, chatId, isPrivate, me, command }) {
           `Địa chỉ dán vào Slack (app Daily Report của usf-hub → Event Subscriptions → Request URL):\n${base}/api/slack-events?key=${slackEventsKey()}\nĐịa chỉ này có khoá riêng, đừng gửi ra ngoài nhóm.`
         );
       }
+      case "marketing": {
+        if (!isMarketingChat(chatId)) return reply("Marketing report chưa được bật ở đây.");
+        await sendTyping(chatId, "upload_document");
+        await sendMarketingReport([chatId], { mode: "latest" });
+        return;
+      }
       case "hoi":
       case "hỏi":
         if (!command.args) return reply("Gõ câu hỏi sau /hoi, ví dụ: /hoi hôm nay bao nhiêu khách");
         return ask(chatId, msg, command.args);
       default:
-        return isPrivate ? reply(HELP) : undefined;
+        return isPrivate ? reply(helpFor(chatId)) : undefined;
     }
   }
 
@@ -164,7 +180,9 @@ async function handleAllowed({ msg, text, chatId, isPrivate, me, command }) {
   const repliedToBot = msg.reply_to_message?.from?.id === me.id;
   if (isPrivate || repliedToBot || mention.test(text)) {
     const q = text.replace(mention, "").trim();
-    if (q) return ask(chatId, msg, q, repliedToBot ? msg.reply_to_message.text : undefined);
+    const context = repliedToBot ? msg.reply_to_message.text : undefined;
+    if (q && isPrivate && isMarketingChat(chatId)) return askAll(chatId, msg, q, context);
+    if (q) return ask(chatId, msg, q, context);
   }
 }
 
@@ -182,6 +200,24 @@ async function ask(chatId, msg, question, context) {
     return await reply(answer);
   } catch (e) {
     console.error("assistant failed", e);
+    return reply(`Mình gặp lỗi khi trả lời: ${String(e?.message || e).slice(0, 200)}`);
+  } finally {
+    clearInterval(typing);
+  }
+}
+
+// Private chat of a Marketing chat: questions across every Slack workspace (read only).
+async function askAll(chatId, msg, question, context) {
+  const reply = (t) => sendText(chatId, t, { replyTo: msg.message_id });
+  if (!assistantEnabled()) {
+    return reply("Hỏi đáp tự do chưa được bật (cần khoá Anthropic API trên Vercel).\nHiện bot gửi được: /marketing (Marketing report mới nhất).");
+  }
+  await sendTyping(chatId);
+  const typing = setInterval(() => sendTyping(chatId), 4500);
+  try {
+    return await reply(await answerAll(question, { context }));
+  } catch (e) {
+    console.error("assistant-all failed", e);
     return reply(`Mình gặp lỗi khi trả lời: ${String(e?.message || e).slice(0, 200)}`);
   } finally {
     clearInterval(typing);

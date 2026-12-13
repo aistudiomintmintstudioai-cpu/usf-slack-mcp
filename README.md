@@ -33,3 +33,10 @@ Setup:
 - Optional: `ANTHROPIC_API_KEY` for free questions, `ANTHROPIC_MODEL` (default `claude-opus-5-5`; `claude-haiku-5-5` costs much less).
 
 Fonts: DejaVu Sans (license in `assets/fonts`).
+
+### Marketing report trên Telegram
+
+- Mỗi sáng 8:00 (giờ Việt Nam) bot gửi Marketing report mới nhất trong kênh #report-daily của usf-marketing: một tin tóm tắt chữ to (do Claude viết) rồi tới các file PDF.
+- Chat nhận report đặt bằng biến môi trường `TELEGRAM_MARKETING_CHAT_ID` trên Vercel (nhiều chat thì cách nhau bằng dấu phẩy), hoặc `marketing_chats` trong `config/telegram.json`. Lấy mã chat bằng lệnh `/id` với bot.
+- Trong chat đó: `/marketing` gửi report mới nhất; trong tin nhắn riêng, hỏi thẳng thì bot đọc Slack của mọi workspace (chỉ đọc, không gửi gì vào Slack).
+- Tóm tắt và hỏi đáp cần `ANTHROPIC_API_KEY` (tính phí theo lượt dùng). Không có khoá thì bot vẫn gửi PDF.
