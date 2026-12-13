@@ -16,3 +16,4 @@ MCP connector ("USF Slack") for the company's Slack workspaces, deployed on Verc
 Slack app scopes needed: `channels:read`, `groups:read`, `channels:history`, `groups:history`, `users:read`, `chat:write`, and `files:read` for `get_file`.
 
 Deploys automatically to Vercel project usf-slack-mcp on push to main.
+Endpoint: `https://usf-slack-mcp.vercel.app/api/mcp?key=...`
