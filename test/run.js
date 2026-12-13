@@ -83,6 +83,21 @@ async function rpc(method, params, key = KEY) {
 }
 const tool = async (name, args = {}) => (await rpc("tools/call", { name, arguments: args })).body.result;
 
+// future protocol version header must not break calls
+{
+  const res = await POST(
+    new Request(`https://x/api/mcp?key=${KEY}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2026-07-28" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 999, method: "tools/list", params: {} }),
+    })
+  );
+  assert.equal(res.status, 200, await res.clone().text());
+  const fut = await rpc("initialize", { protocolVersion: "2026-07-28", capabilities: {}, clientInfo: { name: "t", version: "1" } });
+  assert.equal(fut.status, 200);
+  console.log("future version negotiated to", fut.body.result.protocolVersion);
+}
+
 // auth
 assert.equal((await rpc("tools/list", {}, "wrong")).status, 401);
 assert.equal((await GET(new Request("https://x/api/mcp"))).status, 401);

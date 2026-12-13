@@ -1,7 +1,18 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { SUPPORTED_PROTOCOL_VERSIONS, LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/sdk/types.js";
 import { registerTools } from "../lib/tools.js";
+
+// Newer clients may send a protocol version this SDK doesn't know yet.
+// The tools work the same, so answer with the newest version we support.
+function normalizeProtocolHeader(request) {
+  const v = request.headers.get("mcp-protocol-version");
+  if (!v || SUPPORTED_PROTOCOL_VERSIONS.includes(v)) return request;
+  const headers = new Headers(request.headers);
+  headers.set("mcp-protocol-version", LATEST_PROTOCOL_VERSION);
+  return new Request(request, { headers });
+}
 
 // Access key: the connector URL ends with ?key=...
 // If USF_MCP_KEY is set in Vercel, that value is the key (use it to rotate).
@@ -50,7 +61,7 @@ async function handle(request) {
   });
   await server.connect(transport);
   try {
-    return await transport.handleRequest(request);
+    return await transport.handleRequest(normalizeProtocolHeader(request));
   } finally {
     // stateless: each request gets its own server
     setTimeout(() => {
