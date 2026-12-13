@@ -14,3 +14,5 @@ MCP connector ("USF Slack") for the company's Slack workspaces, deployed on Verc
 - `USF_TIMEZONE` (optional, default `Asia/Ho_Chi_Minh`).
 
 Slack app scopes needed: `channels:read`, `groups:read`, `channels:history`, `groups:history`, `users:read`, `chat:write`, and `files:read` for `get_file`.
+
+Deploys automatically to Vercel project usf-slack-mcp on push to main.
