@@ -1,5 +1,68 @@
 {
-  "chats": [],
-  "forward": [{ "workspace": "usf-hub", "channel": "00-general" }],
-  "qa_workspace": "usf-hub"
+  "_help": "Một bot chung cho cả công ty. Mỗi team: workspace Slack của team, nhóm Telegram của team (chats), người được nhắn riêng với bot (users: ID Telegram), kênh Slack chuyển tin mới sang (forward) và kênh report (reports: tệp mới đăng ở đó được gửi sang nhóm). Nhóm Telegram của team chỉ thấy và hỏi được về workspace của team mình. admin: thấy mọi workspace và nhận report của mọi team.",
+  "admin": {
+    "chats": [],
+    "users": [],
+    "receive_reports": true,
+    "receive_forwards": false
+  },
+  "teams": {
+    "hub": {
+      "name": "Hub",
+      "workspaces": ["usf-hub"],
+      "chats": [],
+      "users": [],
+      "forward": ["00-general"],
+      "reports": ["report-daily-task", "report-weekly"]
+    },
+    "marketing": {
+      "name": "Marketing",
+      "workspaces": ["usf-marketing"],
+      "chats": [],
+      "users": [],
+      "forward": [],
+      "reports": [],
+      "_reports_note": "Marketing report: 8:00 mỗi sáng bot gửi tóm tắt chữ to + PDF (api/telegram-report.js), /report hoặc /marketing gửi ngay."
+    },
+    "sale": {
+      "name": "Sale",
+      "workspaces": ["usf-sale"],
+      "chats": [],
+      "users": [],
+      "forward": [],
+      "reports": ["report-daily", "report-weekly", "report-monthly", "report-lost"]
+    },
+    "design": {
+      "name": "Design",
+      "workspaces": ["usf-design"],
+      "chats": [],
+      "users": [],
+      "forward": [],
+      "reports": ["report"]
+    },
+    "dev": {
+      "name": "Dev",
+      "workspaces": ["usf-dev"],
+      "chats": [],
+      "users": [],
+      "forward": [],
+      "reports": []
+    },
+    "rnd": {
+      "name": "RnD",
+      "workspaces": ["usf-RnD"],
+      "chats": [],
+      "users": [],
+      "forward": ["00-general"],
+      "reports": []
+    },
+    "export": {
+      "name": "Export",
+      "workspaces": ["usf-export-project"],
+      "chats": [],
+      "users": [],
+      "forward": [],
+      "reports": []
+    }
+  }
 }

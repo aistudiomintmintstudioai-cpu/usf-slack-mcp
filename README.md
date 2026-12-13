@@ -18,18 +18,28 @@ Slack app scopes needed: `channels:read`, `groups:read`, `channels:history`, `gr
 Deploys automatically to Vercel project usf-slack-mcp on push to main.
 Endpoint: `https://usf-slack-mcp.vercel.app/api/mcp?key=...`
 
-## Telegram bot
+## Telegram bot (one bot for the whole company)
 
-Same Vercel project, three jobs:
+Same Vercel project. One Telegram bot, one group per team, set in `config/telegram.json`:
 
-1. **Reports to Telegram** (MCP tools, used only after the report is approved): `telegram_send_message`, `telegram_send_slack_file` (e.g. the Hub report PDF from Slack), `telegram_send_report_pdf` (builds a phone-sized PDF in the USofa Hub style, `dry_run` to preview), `telegram_status`.
-2. **#00-general → Telegram**: `/api/slack-events` receives Slack Events (`message.channels`) and forwards new messages of the channels in `config/telegram.json` → `forward`. Each message is read back from Slack before forwarding. Request URL comes from the bot: send `/slack` in the group.
-3. **Q&A in the group**: `/khach`, `/khach qua`, `/report` work without AI. `/hoi <question>`, a mention or a reply to the bot asks Claude with read-only tools over usf-hub (needs `ANTHROPIC_API_KEY`).
+- `teams.<key>`: `workspaces` (Slack workspace of the team), `chats` (Telegram group ids), `users` (Telegram user ids allowed to message the bot privately), `forward` (Slack channels whose new messages go to the group), `reports` (Slack channels whose new posts and files go to the group).
+- `admin`: `chats` and `users` that see every workspace. Reports of every team also go there (`receive_reports`), forwarded messages only if `receive_forwards` is true.
+- Env shortcuts: `TELEGRAM_CHAT_ID` = admin group(s); `TELEGRAM_TEAM_CHATS` = team groups without editing the file, e.g. `rnd=-1001234,hub=-1005678`.
+
+Permissions: a team's group only receives its own team's messages and reports, `/report` only gives its own reports, and `/hoi` lets Claude read only that team's workspace(s). `/khach` (Hub guest count) works only where usf-hub is readable. `/slack` (Events URL with key) works only in the admin group.
+
+Jobs:
+1. **Reports**: when a file or message is posted in a team's report channel, the bot sends it to the team's group (and the admin group). `/report` sends the newest one on demand (`/report sale` etc. in the admin group). MCP tools `telegram_send_message`, `telegram_send_slack_file`, `telegram_send_report_pdf`, `telegram_status` post only to enabled groups (default: first admin group).
+2. **New Slack messages**: `/api/slack-events` receives Slack Events for every workspace (one URL for all), reads each message back from Slack, and forwards it per `forward`.
+3. **Q&A**: `/hoi <question>`, a mention, a reply to the bot, or any private message from a listed user. Needs `ANTHROPIC_API_KEY`.
+
+Commands: `/help`, `/id`, `/quyen` (what this group can see), `/report`, `/khach`, `/hoi`, `/slack`.
 
 Setup:
 - `TELEGRAM_BOT_TOKEN` env var (token from @BotFather; any env var name works). Redeploy.
 - Open `https://<project>.vercel.app/api/telegram` once: it connects the bot (sets the webhook).
-- Add the bot to the group, send `/id`, put the id in `config/telegram.json` → `chats` (or `TELEGRAM_CHAT_ID`). The bot ignores every chat not listed.
+- Add the bot to each team's group and the admin group, send `/id` in each, put the ids in `config/telegram.json` (or the env shortcuts above). The bot ignores every chat not listed.
+- Slack: in each workspace's app → Event Subscriptions → Request URL from `/slack` (admin group) → bot events `message.channels` and `message.groups` → Save, reinstall if asked. Invite the bot to private report channels.
 - Optional: `ANTHROPIC_API_KEY` for free questions, `ANTHROPIC_MODEL` (default `claude-opus-5-5`; `claude-haiku-5-5` costs much less).
 
 Fonts: DejaVu Sans (license in `assets/fonts`).
@@ -37,6 +47,6 @@ Fonts: DejaVu Sans (license in `assets/fonts`).
 ### Marketing report trên Telegram
 
 - Mỗi sáng 8:00 (giờ Việt Nam) bot gửi Marketing report mới nhất trong kênh #report-daily của usf-marketing: một tin tóm tắt chữ to (do Claude viết) rồi tới các file PDF.
-- Chat nhận report đặt bằng biến môi trường `TELEGRAM_MARKETING_CHAT_ID` trên Vercel (nhiều chat thì cách nhau bằng dấu phẩy), hoặc `marketing_chats` trong `config/telegram.json`. Lấy mã chat bằng lệnh `/id` với bot.
-- Trong chat đó: `/marketing` gửi report mới nhất; trong tin nhắn riêng, hỏi thẳng thì bot đọc Slack của mọi workspace (chỉ đọc, không gửi gì vào Slack).
+- Nhận report: nhóm của team `marketing` trong `config/telegram.json` (biến cũ `TELEGRAM_MARKETING_CHAT_ID` vẫn dùng được, tính là nhóm Marketing) và nhóm quản trị.
+- `/marketing` hoặc `/report` trong nhóm Marketing gửi report mới nhất. Hỏi đáp trong nhóm Marketing chỉ đọc Slack của usf-marketing; nhóm quản trị đọc được mọi workspace.
 - Tóm tắt và hỏi đáp cần `ANTHROPIC_API_KEY` (tính phí theo lượt dùng). Không có khoá thì bot vẫn gửi PDF.

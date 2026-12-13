@@ -4,7 +4,8 @@ import sharp from "sharp";
 
 const BOT = "123456789:AAEhBOweik6ad9r_QXMENQjcrGbqCr4K-ra";
 process.env.MY_TG = BOT; // any env name works
-process.env.TELEGRAM_CHAT_ID = "-1001";
+process.env.TELEGRAM_CHAT_ID = "-1001"; // admin group
+process.env.TELEGRAM_TEAM_CHATS = "hub=-1003,rnd=-1004";
 process.env.SLACK_TOKENS_JSON = JSON.stringify({ hub: "xoxb-1-hub" });
 process.env.VERCEL_PROJECT_PRODUCTION_URL = "usf-slack-mcp.vercel.app";
 process.env.USF_MCP_KEY = "k";
@@ -15,6 +16,7 @@ const pdf = Buffer.from("%PDF-1.4 test");
 
 const tg = [];
 let claudeCalls = 0;
+let lastClaudeTools = null;
 globalThis.fetch = async (url, opts = {}) => {
   url = String(url);
   const ok = (body) => new Response(JSON.stringify({ ok: true, ...body }), { headers: { "content-type": "application/json" } });
@@ -33,6 +35,7 @@ globalThis.fetch = async (url, opts = {}) => {
     claudeCalls++;
     const body = JSON.parse(opts.body);
     assert.equal(body.model, "claude-opus-5-5");
+    lastClaudeTools = body.tools;
     const content =
       claudeCalls === 1
         ? [{ type: "tool_use", id: "tu1", name: "read_channel", input: { channel: "khách-member", hours: 24 } }]
@@ -75,6 +78,8 @@ globalThis.fetch = async (url, opts = {}) => {
             { ts: `${nowS - 30}.000300`, user: "U1", text: "hu 3 khách order 3 trà vải" },
           ],
         });
+      if (params.channel === "C3" && params.latest && params.latest === params.oldest)
+        return ok({ messages: [{ ts: params.latest, user: "U2", files: [{ id: "FPDF2", name: "2026.12.14 Hub report.pdf", title: "2026.12.14 Hub report.pdf", mimetype: "application/pdf", size: 9, url_private_download: "https://files.slack.com/x/report2.pdf" }] }] });
       if (params.channel === "C3")
         return ok({ messages: [{ ts: `${nowS - 3600}.1`, user: "U2", files: [{ id: "FPDF", name: "2026.12.13 Hub report.pdf", mimetype: "application/pdf", url_private_download: "https://files.slack.com/x/report.pdf" }] }] });
       if (params.channel === "C2")
@@ -136,10 +141,12 @@ assert.match(k, /2 lượt ghé · khoảng 4 khách/);
 assert.match(k, /Member: 2 lượt · 4 khách/);
 console.log(k);
 
-// /report sends the newest PDF
+// /report in the admin group sends every team's newest report (only Hub has one here)
+tg.length = 0;
 await telegram.handleUpdate(update("/report"));
-assert.equal(lastTg().method, "sendDocument");
-assert.match(lastTg().params.document, /Hub report\.pdf/);
+const doc = tg.find((c) => c.method === "sendDocument");
+assert.match(doc.params.document, /Hub report\.pdf/);
+assert.match(lastTg().params.text, /Chưa thấy report mới trong 7 ngày qua: Marketing, Sale, Design/ /* Marketing workspace has no token in this test */);
 
 // /hoi without key gives a hint, with key asks Claude with tools
 await telegram.handleUpdate(update("/hoi hôm nay bao nhiêu khách"));
@@ -167,10 +174,10 @@ assert.ok(lastTg().params.text.includes(`https://usf-slack-mcp.vercel.app/api/sl
   tg.length = 0;
   const ts = `${nowS - 5}.000100`;
   const r = await events.forwardEvent({ type: "event_callback", team_id: "T1", event: { type: "message", channel: "C2", ts, user: "U2", text: "fake text" } });
-  assert.deepEqual(r, { forwarded: true, channel: "00-general" });
+  assert.deepEqual(r, { forwarded: true, kind: "forward", channel: "00-general", chats: ["-1003"] }); // Hub group only, not admin, not RnD
   const msg = tg.find((c) => c.method === "sendMessage");
-  assert.equal(msg.params.chat_id, "-1001");
-  assert.equal(msg.params.text, "💬 #00-general · m\ncho anh cold brew @Tu Anh Tran"); // text read back from Slack, not from the event
+  assert.equal(msg.params.chat_id, "-1003");
+  assert.equal(msg.params.text, "💬 usf-hub #00-general · m\ncho anh cold brew @Tu Anh Tran"); // text read back from Slack, not from the event
   assert.equal(tg.at(-1).method, "sendPhoto");
 
   const skip = await events.forwardEvent({ type: "event_callback", team_id: "T1", event: { type: "message", channel: "C4", ts, user: "U2", text: "x" } });
@@ -196,6 +203,52 @@ assert.ok(lastTg().params.text.includes(`https://usf-slack-mcp.vercel.app/api/sl
   assert.match(sent.content[0].text, /Đã gửi 1 tin/);
   const bad = await call("tools/call", { name: "telegram_send_message", arguments: { text: "x", chat: "-999" } });
   assert.equal(bad.isError, true);
+}
+
+// Team permissions
+{
+  // Hub group: /khach works, Claude only gets usf-hub
+  tg.length = 0;
+  await telegram.handleUpdate(update("/khach", -1003));
+  assert.match(lastTg().params.text, /lượt ghé/);
+  claudeCalls = 0;
+  await telegram.handleUpdate(update("/hoi hôm nay bao nhiêu khách member?", -1003));
+  assert.deepEqual(lastClaudeTools.find((t) => t.name === "read_channel").input_schema.properties.workspace.enum, ["usf-hub"]);
+  assert.equal(lastTg().params.text, "Hôm nay có 2 lượt khách member.");
+  await telegram.handleUpdate(update("/slack", -1003));
+  assert.match(lastTg().params.text, /chỉ dùng trong nhóm quản trị/);
+
+  // RnD group: no Hub figures, no Hub report, Claude never called with Hub data
+  await telegram.handleUpdate(update("/khach", -1004));
+  assert.match(lastTg().params.text, /không có quyền xem số liệu Hub/);
+  await telegram.handleUpdate(update("/report hub", -1004));
+  assert.match(lastTg().params.text, /không xem được report của "hub"/);
+  await telegram.handleUpdate(update("/report", -1004));
+  assert.match(lastTg().params.text, /chưa có kênh report/);
+  const calls = claudeCalls;
+  await telegram.handleUpdate(update("/hoi hôm nay bao nhiêu khách?", -1004));
+  assert.equal(claudeCalls, calls);
+  assert.match(lastTg().params.text, /chưa được gán workspace Slack nào/);
+  await telegram.handleUpdate(update("/quyen", -1004));
+  assert.match(lastTg().params.text, /RnD: workspace usf-RnD[\s\S]*#00-general/);
+
+  // Admin group: Hub report by team name
+  await telegram.handleUpdate(update("/report hub", -1001));
+  assert.equal(lastTg().method, "sendDocument");
+  assert.match(lastTg().params.caption, /Hub · usf-hub #report-daily-task/);
+
+  // Private chat from an unknown person: only ids
+  await telegram.handleUpdate(update("/start", 42, { from: { id: 42 } }));
+  assert.match(lastTg().params.text, /ID Telegram của bạn: 42/);
+
+  // A new report file goes to the Hub group and the admin group
+  tg.length = 0;
+  const r = await events.forwardEvent({ type: "event_callback", team_id: "T1", event: { type: "message", subtype: "file_share", channel: "C3", ts: `${nowS - 5}.000100`, user: "U2" } });
+  assert.equal(r.kind, "report", JSON.stringify(r));
+  assert.deepEqual(r.chats.sort(), ["-1001", "-1003"]);
+  const docs = tg.filter((c) => c.method === "sendDocument");
+  assert.deepEqual(docs.map((d) => d.params.chat_id).sort(), ["-1001", "-1003"]);
+  assert.match(docs[0].params.caption, /📊 usf-hub #report-daily-task · m\n2026\.12\.14 Hub report\.pdf/);
 }
 
 console.log("telegram tests passed");

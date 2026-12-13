@@ -6,6 +6,7 @@ const BOT = "123456789:AAEhBOweik6ad9r_QXMENQjcrGbqCr4K-ra";
 process.env.TELEGRAM_BOT_TOKEN = BOT;
 process.env.TELEGRAM_CHAT_ID = "-1001";
 process.env.TELEGRAM_MARKETING_CHAT_ID = "555";
+process.env.TELEGRAM_TEAM_CHATS = "hub=-1003";
 process.env.ANTHROPIC_API_KEY = "test-key";
 process.env.SLACK_TOKENS_JSON = JSON.stringify({ mkt: "xoxb-9-mkt" });
 process.env.VERCEL_PROJECT_PRODUCTION_URL = "usf-slack-mcp.vercel.app";
@@ -66,9 +67,9 @@ let n = 0;
 const update = (text, chatId = 555, type = "private") => ({ message: { message_id: ++n, chat: { id: chatId, type }, from: { id: 1 }, text } });
 const sent = (method) => tg.filter((c) => c.method === method);
 
-// Config: Marketing chat is allowed, Hub group still allowed.
-assert.deepEqual(telegramConfig().marketingChats, ["555"]);
-assert.ok(isAllowedChat("555") && isAllowedChat("-1001") && !isAllowedChat("777"));
+// Config: Marketing chat is allowed (as the Marketing team), the admin group gets the report too.
+assert.deepEqual(telegramConfig().marketingChats, ["555", "-1001"]);
+assert.ok(isAllowedChat("555") && isAllowedChat("-1001") && isAllowedChat("-1003") && !isAllowedChat("777"));
 console.log("ok config");
 
 // /marketing in the Marketing chat: summary text, then the main PDF before the mobile one.
@@ -81,25 +82,27 @@ assert.deepEqual(sent("sendDocument").map((c) => c.params.document), [`<file ${t
 assert.equal(claude[0].messages[0].content[0].type, "document");
 console.log("ok /marketing");
 
-// /marketing in the Hub group is refused.
+// /marketing in the Hub team's group is refused (Hub can't see Marketing).
 tg.length = 0;
-await telegram.handleUpdate(update("/marketing", -1001, "supergroup"));
-assert.match(sent("sendMessage")[0].params.text, /chưa được bật/);
+await telegram.handleUpdate(update("/marketing", -1003, "supergroup"));
+assert.match(sent("sendMessage")[0].params.text, /không xem được report của "marketing"/);
+assert.equal(sent("sendDocument").length, 0);
 console.log("ok /marketing outside Marketing chat");
 
-// Private question in the Marketing chat uses all-workspace tools (no post_message).
+// Private question in the Marketing chat: read-only tools over usf-marketing only.
 claude.length = 0;
 script = [
-  { content: [{ type: "tool_use", id: "t1", name: "list_workspaces", input: {} }], stop_reason: "tool_use" },
-  { content: [{ type: "text", text: "Có 1 workspace." }], stop_reason: "end_turn" },
+  { content: [{ type: "tool_use", id: "t1", name: "list_channels", input: {} }], stop_reason: "tool_use" },
+  { content: [{ type: "text", text: "Có 1 kênh." }], stop_reason: "end_turn" },
 ];
 tg.length = 0;
-await telegram.handleUpdate(update("có mấy workspace?"));
+await telegram.handleUpdate(update("có mấy kênh?"));
 const names = claude[0].tools.map((t) => t.name);
 assert.ok(names.includes("search_messages") && !names.includes("post_message") && !names.some((x) => x.startsWith("telegram_")));
+assert.deepEqual(claude[0].tools[0].input_schema.properties.workspace.enum, ["usf-marketing"]);
 assert.equal(claude[1].messages.at(-1).content[0].type, "tool_result");
-assert.equal(sent("sendMessage").at(-1).params.text, "Có 1 workspace.");
-console.log("ok all-workspace question");
+assert.equal(sent("sendMessage").at(-1).params.text, "Có 1 kênh.");
+console.log("ok team-limited question");
 
 // Help in the Marketing chat lists /marketing.
 tg.length = 0;

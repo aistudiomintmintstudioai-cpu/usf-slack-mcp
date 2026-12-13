@@ -1,6 +1,7 @@
-// Slack Events endpoint: new messages in the channels listed in
-// config/telegram.json "forward" (default: usf-hub #00-general) are sent on
-// to the Telegram group.
+// Slack Events endpoint for every workspace: new messages in a team's
+// "forward" channels, and new posts in its "reports" channels, are sent to
+// that team's Telegram group(s) (config/telegram.json, lib/teams.js).
+// Reports also go to the admin group unless admin.receive_reports is false.
 //
 // The Request URL carries a key (?key=...) that the bot gives out with /slack.
 // Each message is also read back from Slack with the bot token before it is
@@ -9,7 +10,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { waitUntil } from "@vercel/functions";
 import { getWorkspaces, channelInfo, fetchMessage, authorOf, cleanText, fileInfo } from "../lib/slack.js";
-import { findBotToken, slackEventsKey, telegramConfig, sendText, sendPhoto, sendDocument } from "../lib/telegram.js";
+import { findBotToken, slackEventsKey, sendText, sendPhoto, sendDocument } from "../lib/telegram.js";
+import { routeMessage } from "../lib/teams.js";
 import { downloadSlackFile } from "../lib/hub.js";
 
 const FORWARD_SUBTYPES = new Set([undefined, "file_share", "thread_broadcast"]);
@@ -66,20 +68,17 @@ export async function GET() {
   return new Response("USofa Slack → Telegram: ok");
 }
 
-const norm = (s) => String(s || "").normalize("NFC").toLowerCase().replace(/^#/, "");
-
 export async function forwardEvent(body) {
   const ev = body.event;
   if (ev.type !== "message" || !FORWARD_SUBTYPES.has(ev.subtype) || ev.bot_id) return { skipped: "type" };
   if (Date.now() / 1000 - Number(ev.ts) > MAX_AGE_SEC) return { skipped: "old" };
 
-  const cfg = telegramConfig();
-  if (!cfg.defaultChat) return { skipped: "no chat" };
   const ws = (await getWorkspaces()).find((w) => w.teamId === (body.team_id || ev.team));
   if (!ws) return { skipped: "workspace" };
   const ch = await channelInfo(ws, ev.channel);
-  const wanted = cfg.forward.some((f) => norm(f.workspace) === norm(ws.name) && norm(f.channel) === norm(ch?.name));
-  if (!wanted) return { skipped: "channel" };
+  const route = routeMessage(ws.name, ch?.name);
+  if (!route) return { skipped: "channel" };
+  if (!route.chats.length) return { skipped: "no chat" };
 
   // Read the message back from Slack: forward only what Slack itself has.
   const m = await fetchMessage(ws, ev.channel, ev.ts, ev.thread_ts);
@@ -88,20 +87,35 @@ export async function forwardEvent(body) {
   const who = await authorOf(ws, m);
   const text = (await cleanText(ws, m.text || "")).trim();
   const inThread = m.thread_ts && m.thread_ts !== m.ts;
-  const head = `💬 #${ch.name} · ${who}${inThread ? " (trả lời trong thread)" : ""}`;
-  const chat = cfg.forwardChat || cfg.defaultChat;
-  if (text) await sendText(chat, `${head}\n${text}`);
+  const icon = route.kind === "report" ? "📊" : "💬";
+  const head = `${icon} ${ws.name} #${ch.name} · ${who}${inThread ? " (trả lời trong thread)" : ""}`;
 
+  // Download each file once, then send to every chat of the route.
+  const files = [];
   for (const f0 of m.files || []) {
     const f = f0.url_private || f0.url_private_download ? f0 : await fileInfo(ws, f0.id);
-    const caption = text ? `${f.title || f.name}` : `${head}\n${f.title || f.name}`;
+    const name = f.title || f.name;
     if (f.size && f.size > MAX_TG_FILE) {
-      await sendText(chat, `${caption} (tệp quá lớn để gửi qua Telegram)`);
+      files.push({ name, tooBig: true });
       continue;
     }
-    const file = await downloadSlackFile(ws, f);
-    if ((f.mimetype || "").startsWith("image/") && file.buf.length < 10_000_000) await sendPhoto(chat, file, caption);
-    else await sendDocument(chat, file, caption);
+    files.push({ name, file: await downloadSlackFile(ws, f), image: (f.mimetype || "").startsWith("image/") });
   }
-  return { forwarded: true, channel: ch.name };
+
+  const sentTo = [];
+  for (const chat of route.chats) {
+    try {
+      if (text) await sendText(chat, `${head}\n${text}`);
+      for (const f of files) {
+        const caption = text ? f.name : `${head}\n${f.name}`;
+        if (f.tooBig) await sendText(chat, `${caption} (tệp quá lớn để gửi qua Telegram)`);
+        else if (f.image && f.file.buf.length < 10_000_000) await sendPhoto(chat, f.file, caption);
+        else await sendDocument(chat, f.file, caption);
+      }
+      sentTo.push(chat);
+    } catch (e) {
+      console.error("telegram send failed", chat, e?.message || e);
+    }
+  }
+  return { forwarded: true, kind: route.kind, channel: ch.name, chats: sentTo };
 }
