@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm install",
+  "buildCommand": "echo no build step",
+  "outputDirectory": "public",
+  "functions": {
+    "api/mcp.js": { "maxDuration": 300, "memory": 1024 }
+  }
+}
